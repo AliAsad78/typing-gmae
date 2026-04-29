@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TYPESTRIKE — Destroy with Words</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --neon-cyan: #00f5ff;
+    --neon-pink: #ff00aa;
+    --neon-yellow: #ffee00;
+    --neon-green: #00ff88;
+    --danger: #ff2244;
+    --bg: #020814;
+    --panel: rgba(0,245,255,0.04);
+    --border: rgba(0,245,255,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--neon-cyan);
+    height: 100vh;
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  /* ── STARFIELD ── */
+  #stars {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  }
+
+  /* ── SCANLINES ── */
+  body::after {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.06) 2px, rgba(0,0,0,0.06) 4px
+    );
+  }
+
+  /* ── GRID ── */
+  #game-wrapper {
+    position: relative; z-index: 1;
+    width: 100vw; height: 100vh;
+    display: flex; flex-direction: column;
+  }
+
+  /* ── HUD ── */
+  #hud {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(8px);
+    flex-shrink: 0;
+  }
+
+  .hud-logo {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 1.3rem;
+    letter-spacing: 4px;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 20px var(--neon-cyan), 0 0 40px var(--neon-cyan);
+  }
+
+  .hud-logo span { color: var(--neon-pink); text-shadow: 0 0 20px var(--neon-pink); }
+
+  .hud-stats {
+    display: flex; gap: 36px; align-items: center;
+  }
+
+  .stat-block { text-align: center; }
+  .stat-label {
+    font-size: 0.55rem; letter-spacing: 3px; color: rgba(0,245,255,0.4);
+    text-transform: uppercase;
+  }
+  .stat-value {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.4rem; font-weight: 700;
+    color: var(--neon-yellow);
+    text-shadow: 0 0 12px var(--neon-yellow);
+    transition: all 0.1s;
+  }
+
+  #lives-bar { display: flex; gap: 6px; align-items: center; }
+  .life-pip {
+    width: 18px; height: 18px;
+    background: var(--neon-pink);
+    clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+    box-shadow: 0 0 10px var(--neon-pink);
+    transition: all 0.3s;
+  }
+  .life-pip.dead {
+    background: rgba(255,0,170,0.1);
+    box-shadow: none;
+  }
+
+  /* ── ARENA ── */
+  #arena {
+    flex: 1; position: relative; overflow: hidden;
+  }
+
+  /* ── CANNON BASE ── */
+  #cannon-wrap {
+    position: absolute; bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 120px; text-align: center;
+    z-index: 10;
+    pointer-events: none;
+  }
+  #cannon {
+    width: 60px; height: 60px; margin: 0 auto;
+    position: relative;
+  }
+  .cannon-body {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, #0a2a3a, #0d4060);
+    border: 2px solid var(--neon-cyan);
+    border-radius: 50%;
+    margin: 0 auto;
+    box-shadow: 0 0 20px rgba(0,245,255,0.4), inset 0 0 10px rgba(0,245,255,0.1);
+    position: relative;
+  }
+  .cannon-barrel {
+    width: 8px; height: 28px;
+    background: linear-gradient(to top, #0d4060, var(--neon-cyan));
+    border-radius: 4px 4px 0 0;
+    margin: 0 auto;
+    transform-origin: bottom center;
+    box-shadow: 0 0 10px var(--neon-cyan);
+    transition: transform 0.1s;
+  }
+  #cannon-base {
+    width: 100%; height: 8px;
+    background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+    margin-top: -4px;
+    opacity: 0.6;
+  }
+
+  /* ── WORDS ── */
+  .word-enemy {
+    position: absolute;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 14px;
+    border-radius: 3px;
+    cursor: default;
+    transition: filter 0.1s;
+    white-space: nowrap;
+    user-select: none;
+    z-index: 5;
+  }
+
+  .word-enemy.tier-1 {
+    color: var(--neon-green);
+    border: 1px solid rgba(0,255,136,0.4);
+    background: rgba(0,255,136,0.06);
+    text-shadow: 0 0 8px var(--neon-green);
+    box-shadow: 0 0 14px rgba(0,255,136,0.15);
+  }
+  .word-enemy.tier-2 {
+    color: var(--neon-cyan);
+    border: 1px solid rgba(0,245,255,0.4);
+    background: rgba(0,245,255,0.06);
+    text-shadow: 0 0 8px var(--neon-cyan);
+    box-shadow: 0 0 14px rgba(0,245,255,0.15);
+  }
+  .word-enemy.tier-3 {
+    color: var(--neon-pink);
+    border: 1px solid rgba(255,0,170,0.5);
+    background: rgba(255,0,170,0.08);
+    text-shadow: 0 0 8px var(--neon-pink);
+    box-shadow: 0 0 18px rgba(255,0,170,0.2);
+  }
+  .word-enemy.tier-4 {
+    color: var(--neon-yellow);
+    border: 1px solid rgba(255,238,0,0.5);
+    background: rgba(255,238,0,0.06);
+    text-shadow: 0 0 8px var(--neon-yellow);
+    box-shadow: 0 0 20px rgba(255,238,0,0.2);
+    animation: blink-danger 0.6s infinite alternate;
+  }
+
+  @keyframes blink-danger {
+    from { box-shadow: 0 0 20px rgba(255,238,0,0.2); }
+    to   { box-shadow: 0 0 30px rgba(255,238,0,0.5); }
+  }
+
+  .word-enemy.targeted {
+    filter: brightness(1.5);
+    transform: scale(1.06);
+    z-index: 6;
+  }
+  .word-enemy.targeted.tier-1 { box-shadow: 0 0 24px rgba(0,255,136,0.6); }
+  .word-enemy.targeted.tier-2 { box-shadow: 0 0 24px rgba(0,245,255,0.6); }
+  .word-enemy.targeted.tier-3 { box-shadow: 0 0 28px rgba(255,0,170,0.6); }
+  .word-enemy.targeted.tier-4 { box-shadow: 0 0 32px rgba(255,238,0,0.7); }
+
+  .typed-chars { color: rgba(255,255,255,0.25); }
+
+  /* ── LASER BEAM ── */
+  #laser-canvas {
+    position: absolute; inset: 0; pointer-events: none; z-index: 7;
+  }
+
+  /* ── EXPLOSION PARTICLES ── */
+  .particle {
+    position: absolute; border-radius: 50%;
+    pointer-events: none; z-index: 8;
+  }
+
+  /* ── INPUT PANEL ── */
+  #input-panel {
+    flex-shrink: 0;
+    padding: 14px 28px;
+    background: rgba(0,0,0,0.6);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; gap: 16px;
+  }
+
+  .input-label {
+    font-size: 0.6rem; letter-spacing: 3px; color: rgba(0,245,255,0.4);
+    text-transform: uppercase; white-space: nowrap;
+  }
+
+  #type-input {
+    flex: 1;
+    background: rgba(0,245,255,0.04);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 3px;
+    padding: 10px 16px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1.1rem;
+    color: #fff;
+    outline: none;
+    letter-spacing: 2px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  #type-input:focus {
+    border-color: var(--neon-cyan);
+    box-shadow: 0 0 16px rgba(0,245,255,0.2), inset 0 0 8px rgba(0,245,255,0.05);
+  }
+  #type-input.error-shake {
+    border-color: var(--danger);
+    box-shadow: 0 0 16px rgba(255,34,68,0.4);
+    animation: shake 0.25s;
+  }
+  @keyframes shake {
+    0%,100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+
+  .wpm-live {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    color: var(--neon-green);
+    text-shadow: 0 0 8px var(--neon-green);
+    white-space: nowrap;
+  }
+
+  /* ── OVERLAYS ── */
+  .overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    background: rgba(2,8,20,0.92);
+    backdrop-filter: blur(12px);
+  }
+
+  .overlay h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(2.5rem, 6vw, 5rem);
+    font-weight: 900;
+    letter-spacing: 8px;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+
+  #start-screen h1 {
+    color: var(--neon-cyan);
+    text-shadow: 0 0 30px var(--neon-cyan), 0 0 60px rgba(0,245,255,0.3);
+  }
+  #start-screen h1 span { color: var(--neon-pink); text-shadow: 0 0 30px var(--neon-pink); }
+
+  #gameover-screen h1 { color: var(--danger); text-shadow: 0 0 30px var(--danger); }
+  #gameover-screen .go-sub { color: rgba(255,34,68,0.6); letter-spacing: 6px; font-size: 0.9rem; margin-bottom: 32px; }
+
+  .overlay-sub {
+    color: rgba(0,245,255,0.5);
+    font-size: 0.8rem;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 40px;
+  }
+
+  .score-card {
+    display: flex; gap: 48px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 24px 40px;
+    margin-bottom: 36px;
+  }
+  .score-card .stat-block .stat-value { font-size: 2rem; }
+
+  .btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    padding: 14px 40px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary {
+    background: transparent;
+    border: 2px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    box-shadow: 0 0 20px rgba(0,245,255,0.2), inset 0 0 20px rgba(0,245,255,0.05);
+  }
+  .btn-primary:hover {
+    background: rgba(0,245,255,0.1);
+    box-shadow: 0 0 40px rgba(0,245,255,0.4), inset 0 0 30px rgba(0,245,255,0.1);
+    transform: translateY(-2px);
+  }
+  .btn::before {
+    content: '';
+    position: absolute; top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(0,245,255,0.15), transparent);
+    transition: left 0.4s;
+  }
+  .btn:hover::before { left: 100%; }
+
+  .difficulty-row {
+    display: flex; gap: 16px; margin-bottom: 36px;
+  }
+  .diff-btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    letter-spacing: 3px;
+    padding: 10px 22px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid rgba(0,245,255,0.25);
+    background: transparent;
+    color: rgba(0,245,255,0.5);
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+  .diff-btn.active, .diff-btn:hover {
+    border-color: var(--neon-cyan);
+    color: var(--neon-cyan);
+    background: rgba(0,245,255,0.08);
+    box-shadow: 0 0 14px rgba(0,245,255,0.2);
+  }
+
+  /* ── COMBO FLASH ── */
+  #combo-flash {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 2rem; font-weight: 900;
+    color: var(--neon-yellow);
+    text-shadow: 0 0 30px var(--neon-yellow);
+    pointer-events: none; z-index: 50;
+    opacity: 0; transition: opacity 0.1s;
+    letter-spacing: 4px;
+  }
+
+  /* ── GRID OVERLAY ── */
+  #arena::before {
+    content: '';
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  /* ── WAVE ANNOUNCE ── */
+  #wave-announce {
+    position: absolute; top: 30%; left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.2rem; letter-spacing: 6px;
+    color: var(--neon-yellow);
+    text-shadow: 0 0 20px var(--neon-yellow);
+    opacity: 0; pointer-events: none; z-index: 20;
+    white-space: nowrap;
+  }
+  #wave-announce.show {
+    animation: wave-in 2s forwards;
+  }
+  @keyframes wave-in {
+    0%  { opacity:0; transform: translateX(-50%) scale(0.8); }
+    20% { opacity:1; transform: translateX(-50%) scale(1.05); }
+    70% { opacity:1; }
+    100%{ opacity:0; transform: translateX(-50%) scale(1); }
+  }
+
+  #score-popup {
+    position: absolute;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem; font-weight: 700;
+    pointer-events: none; z-index: 20;
+    opacity: 0;
+    transition: none;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ── BOSS HEALTH ── */
+  #boss-bar-wrap {
+    position: absolute; top: 16px; left: 50%;
+    transform: translateX(-50%);
+    width: 300px; z-index: 20;
+    display: none;
+  }
+  #boss-label {
+    text-align: center; font-size: 0.6rem; letter-spacing: 4px;
+    color: var(--neon-pink); margin-bottom: 6px;
+    text-shadow: 0 0 10px var(--neon-pink);
+  }
+  #boss-bar {
+    height: 6px; background: rgba(255,0,170,0.15);
+    border: 1px solid rgba(255,0,170,0.3);
+    border-radius: 3px; overflow: hidden;
+  }
+  #boss-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--neon-pink), var(--danger));
+    box-shadow: 0 0 10px var(--neon-pink);
+    transition: width 0.3s;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="stars"></canvas>
+<canvas id="laser-canvas"></canvas>
+
+<div id="game-wrapper">
+  <!-- HUD -->
+  <div id="hud">
+    <div class="hud-logo">TYPE<span>STRIKE</span></div>
+    <div class="hud-stats">
+      <div class="stat-block">
+        <div class="stat-label">Score</div>
+        <div class="stat-value" id="score-display">0</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Wave</div>
+        <div class="stat-value" id="wave-display">1</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">WPM</div>
+        <div class="stat-value" id="wpm-display">0</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Combo</div>
+        <div class="stat-value" id="combo-display">x1</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Lives</div>
+        <div id="lives-bar">
+          <div class="life-pip" id="pip-1"></div>
+          <div class="life-pip" id="pip-2"></div>
+          <div class="life-pip" id="pip-3"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ARENA -->
+  <div id="arena">
+    <div id="boss-bar-wrap">
+      <div id="boss-label">⚡ BOSS WORD ⚡</div>
+      <div id="boss-bar"><div id="boss-fill"></div></div>
+    </div>
+    <div id="wave-announce"></div>
+    <div id="score-popup"></div>
+    <!-- Cannon -->
+    <div id="cannon-wrap">
+      <div id="cannon">
+        <div class="cannon-barrel" id="cannon-barrel"></div>
+        <div class="cannon-body"></div>
+      </div>
+      <div id="cannon-base"></div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div id="input-panel">
+    <div class="input-label">▶ Type Target</div>
+    <input id="type-input" type="text" autocomplete="off" spellcheck="false" placeholder="start typing..." disabled>
+    <div class="wpm-live" id="wpm-live"></div>
+  </div>
+</div>
+
+<!-- COMBO FLASH -->
+<div id="combo-flash"></div>
+
+<!-- START SCREEN -->
+<div class="overlay" id="start-screen">
+  <h1>TYPE<span>STRIKE</span></h1>
+  <div class="overlay-sub">Destroy the invaders — with your keyboard</div>
+  <div class="difficulty-row">
+    <button class="diff-btn active" data-diff="easy">Easy</button>
+    <button class="diff-btn" data-diff="normal">Normal</button>
+    <button class="diff-btn" data-diff="hard">Hard</button>
+    <button class="diff-btn" data-diff="insane">INSANE</button>
+  </div>
+  <button class="btn btn-primary" id="start-btn">LAUNCH MISSION</button>
+</div>
+
+<!-- GAME OVER -->
+<div class="overlay hidden" id="gameover-screen">
+  <h1>SYSTEM<br>BREACH</h1>
+  <div class="go-sub">MISSION FAILED</div>
+  <div class="score-card">
+    <div class="stat-block">
+      <div class="stat-label">Final Score</div>
+      <div class="stat-value" id="final-score">0</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Best WPM</div>
+      <div class="stat-value" id="final-wpm">0</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Accuracy</div>
+      <div class="stat-value" id="final-acc">0%</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-label">Wave</div>
+      <div class="stat-value" id="final-wave">0</div>
+    </div>
+  </div>
+  <button class="btn btn-primary" id="restart-btn">RETRY MISSION</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  STARS
+// ══════════════════════════════════════════════
+(function() {
+  const c = document.getElementById('stars');
+  const ctx = c.getContext('2d');
+  let stars = [];
+  function resize() {
+    c.width = innerWidth; c.height = innerHeight;
+    stars = Array.from({length: 180}, () => ({
+      x: Math.random() * innerWidth,
+      y: Math.random() * innerHeight,
+      r: Math.random() * 1.4,
+      speed: Math.random() * 0.15 + 0.05,
+      alpha: Math.random()
+    }));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  function tick() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    stars.forEach(s => {
+      s.y += s.speed;
+      if (s.y > c.height) { s.y = 0; s.x = Math.random() * c.width; }
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(180,230,255,${0.3 + s.alpha * 0.7})`;
+      ctx.fill();
+    });
+    requestAnimationFrame(tick);
+  }
+  tick();
+})();
+
+// ══════════════════════════════════════════════
+//  LASER CANVAS
+// ══════════════════════════════════════════════
+const laserCanvas = document.getElementById('laser-canvas');
+const lctx = laserCanvas.getContext('2d');
+function resizeLaser() {
+  laserCanvas.width = innerWidth;
+  laserCanvas.height = innerHeight;
+}
+window.addEventListener('resize', resizeLaser);
+resizeLaser();
+
+let beams = [];
+function shootBeam(x1, y1, x2, y2, color) {
+  beams.push({ x1,y1,x2,y2, color, life: 1 });
+}
+function drawBeams() {
+  lctx.clearRect(0, 0, laserCanvas.width, laserCanvas.height);
+  beams = beams.filter(b => b.life > 0);
+  beams.forEach(b => {
+    lctx.save();
+    lctx.globalAlpha = b.life;
+    lctx.strokeStyle = b.color;
+    lctx.lineWidth = 3 * b.life;
+    lctx.shadowColor = b.color;
+    lctx.shadowBlur = 12;
+    lctx.beginPath();
+    lctx.moveTo(b.x1, b.y1);
+    lctx.lineTo(b.x2, b.y2);
+    lctx.stroke();
+    // Core
+    lctx.strokeStyle = '#fff';
+    lctx.lineWidth = 1 * b.life;
+    lctx.shadowBlur = 4;
+    lctx.beginPath();
+    lctx.moveTo(b.x1, b.y1);
+    lctx.lineTo(b.x2, b.y2);
+    lctx.stroke();
+    lctx.restore();
+    b.life -= 0.1;
+  });
+}
+
+// ══════════════════════════════════════════════
+//  WORD BANK
+// ══════════════════════════════════════════════
+const WORDS = {
+  easy: ['cat','dog','sun','run','fly','red','big','map','top','fox','jet','sky','bit','cut','dim','end','fat','gem','hit','ice','jar','key','log','mud','net','oak','pen','rut','sat','tin','van','wax','zip','age','bay','cod','dew','elf','fan','gap','hub','ivy','jab','kin','lap','mob','nun','ore','paw','rig','sap','tab','urn','vim','wit','yak','zen'],
+  medium: ['pixel','laser','storm','cyber','blitz','flash','quick','stark','sword','radar','turbo','ghost','snipe','omega','alpha','delta','sigma','ultra','hyper','burst','crash','flare','orbit','pulse','rogue','scout','sweep','toxic','viper','wraith','ninja','blade','chaos','drift','ember','forge','grind','haven','input','joust','karma','lever','morph','nexus','onyx','pivot','quark','relay','shade','tempo','unity','vapor','xenon','yield','zonal'],
+  hard: ['quantum','matrix','cipher','photon','vector','turmoil','dynamic','forward','ignite','justice','kingdom','lantern','mystery','network','oblique','phantom','quarrel','rapture','silence','tyranny','unknown','valiant','warpath','xyster','zealous','bracket','command','decrypt','execute','firewall','gridlock','hardcode','intercept','javelin','kilowatt','latitude','momentum','navigate','offshore','protocol','redirect','spectrum','throttle','upswing','validate','wireless','xformat','yearbook','zeppelin'],
+  boss: ['annihilate','bombardment','catastrophic','demolition','exterminate','flamethrower','gravitational','hyperventilate','incandescent','juggernaut','kaleidoscope','labyrinthine','millisecond','neighborhood','oblivion','psychographic','quintessential','revolutionary','supersonic','technological','unconventional','visualization','weatherproof','extraordinary','yellowstone','zigzagging']
+};
+
+// ══════════════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════════════
+const DIFFICULTIES = {
+  easy:   { spawnRate: 3500, speedMin: 0.18, speedMax: 0.35, wordSets: ['easy','easy','easy','medium'] },
+  normal: { spawnRate: 2400, speedMin: 0.3,  speedMax: 0.55, wordSets: ['easy','medium','medium','hard'] },
+  hard:   { spawnRate: 1600, speedMin: 0.5,  speedMax: 0.85, wordSets: ['medium','medium','hard','hard'] },
+  insane: { spawnRate: 900,  speedMin: 0.8,  speedMax: 1.4,  wordSets: ['hard','hard','hard','boss'] }
+};
+
+let state = {};
+let wordEls = [];
+let animFrame;
+let spawnTimer;
+let difficulty = 'easy';
+let bossActive = false;
+
+const arena      = document.getElementById('arena');
+const typeInput  = document.getElementById('type-input');
+const scoreEl    = document.getElementById('score-display');
+const wpmEl      = document.getElementById('wpm-display');
+const wpmLive    = document.getElementById('wpm-live');
+const comboEl    = document.getElementById('combo-display');
+const waveEl     = document.getElementById('wave-display');
+const comboFlash = document.getElementById('combo-flash');
+const startScreen   = document.getElementById('start-screen');
+const gameoverScreen= document.getElementById('gameover-screen');
+const waveAnnounce  = document.getElementById('wave-announce');
+const bossBarWrap   = document.getElementById('boss-bar-wrap');
+const bossFill      = document.getElementById('boss-fill');
+const scorePopup    = document.getElementById('score-popup');
+const barrelEl      = document.getElementById('cannon-barrel');
+const cannonWrap    = document.getElementById('cannon-wrap');
+
+// Difficulty picker
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+  });
+});
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', () => {
+  gameoverScreen.classList.add('hidden');
+  startGame();
+});
+
+function startGame() {
+  startScreen.classList.add('hidden');
+  clearAll();
+  state = {
+    score: 0, wave: 1, lives: 3,
+    combo: 1, maxCombo: 1,
+    totalChars: 0, correctChars: 0,
+    bestWpm: 0,
+    startTime: Date.now(),
+    wordsDestroyed: 0,
+    wordsTyped: 0,
+    waveWordsLeft: getWaveWordCount(1),
+  };
+  updateHUD();
+  typeInput.disabled = false;
+  typeInput.value = '';
+  typeInput.focus();
+  announceWave(1);
+  scheduleSpawn();
+  loop();
+}
+
+function getWaveWordCount(wave) { return 8 + wave * 2; }
+
+function clearAll() {
+  wordEls.forEach(w => { if(w.el.parentNode) w.el.parentNode.removeChild(w.el); });
+  wordEls = [];
+  beams = [];
+  cancelAnimationFrame(animFrame);
+  clearTimeout(spawnTimer);
+  bossBarWrap.style.display = 'none';
+  bossActive = false;
+}
+
+// ══════════════════════════════════════════════
+//  SPAWN
+// ══════════════════════════════════════════════
+function pickWord() {
+  const diff = DIFFICULTIES[difficulty];
+  const pool = diff.wordSets[Math.floor(Math.random() * diff.wordSets.length)];
+  const bank = WORDS[pool];
+  return bank[Math.floor(Math.random() * bank.length)].toUpperCase();
+}
+
+function spawnWord(text) {
+  if (!text) text = pickWord();
+  const diff = DIFFICULTIES[difficulty];
+  const isBoss = WORDS.boss.map(w => w.toUpperCase()).includes(text);
+
+  const el = document.createElement('div');
+  el.className = 'word-enemy';
+
+  // Tier based on length
+  let tier = 1;
+  if (text.length >= 7 && text.length < 10) tier = 2;
+  else if (text.length >= 10 && text.length < 14) tier = 3;
+  else if (text.length >= 14 || isBoss) tier = 4;
+  el.classList.add(`tier-${tier}`);
+
+  el.innerHTML = `<span class="typed-chars"></span><span class="remaining-chars">${text}</span>`;
+  el.dataset.word = text;
+  el.dataset.typed = 0;
+
+  const arenaW = arena.offsetWidth;
+  const margin = 120;
+  const x = margin + Math.random() * (arenaW - margin * 2);
+  const speed = diff.speedMin + Math.random() * (diff.speedMax - diff.speedMin);
+  // Wave scale
+  const waveSpeedMult = 1 + (state.wave - 1) * 0.08;
+  el.style.left = x + 'px';
+  el.style.top = '-60px';
+  arena.appendChild(el);
+
+  const wordObj = { el, text, x, y: -60, speed: speed * waveSpeedMult, typed: 0, tier, isBoss };
+  wordEls.push(wordObj);
+
+  if (isBoss) {
+    bossActive = true;
+    bossBarWrap.style.display = 'block';
+    bossFill.style.width = '100%';
+  }
+}
+
+function scheduleSpawn() {
+  const diff = DIFFICULTIES[difficulty];
+  const rate = Math.max(500, diff.spawnRate - (state.wave - 1) * 150);
+  spawnTimer = setTimeout(() => {
+    if (state.lives > 0 && state.waveWordsLeft > 0) {
+      spawnWord();
+      state.waveWordsLeft--;
+    }
+    scheduleSpawn();
+  }, rate);
+}
+
+// ══════════════════════════════════════════════
+//  LOOP
+// ══════════════════════════════════════════════
+function loop() {
+  const arenaH = arena.offsetHeight;
+
+  wordEls.forEach(w => {
+    w.y += w.speed;
+    w.el.style.top = w.y + 'px';
+
+    // Hit bottom
+    if (w.y > arenaH - 60) {
+      loseLife(w);
+    }
+  });
+
+  // Remove dead
+  wordEls = wordEls.filter(w => w.y <= arenaH);
+
+  // Wave complete?
+  if (state.waveWordsLeft === 0 && wordEls.length === 0) {
+    nextWave();
+  }
+
+  drawBeams();
+  animFrame = requestAnimationFrame(loop);
+}
+
+// ══════════════════════════════════════════════
+//  TYPING
+// ══════════════════════════════════════════════
+let typingStarted = false;
+let firstCharTime = null;
+let totalKeysPressed = 0;
+
+typeInput.addEventListener('input', handleInput);
+typeInput.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { typeInput.value = ''; clearTargets(); }
+});
+
+function handleInput() {
+  const val = typeInput.value.toUpperCase();
+  if (!val) { clearTargets(); return; }
+
+  if (!firstCharTime) firstCharTime = Date.now();
+  totalKeysPressed++;
+  state.totalChars++;
+
+  // Find target: already targeted, or starts with val
+  let target = wordEls.find(w => w.targeted);
+  if (!target || !w_matches(target, val)) {
+    // Pick new target
+    clearTargets();
+    target = wordEls.find(w => w.text.startsWith(val));
+  }
+
+  if (!target) {
+    // No match — shake
+    typeInput.classList.add('error-shake');
+    setTimeout(() => typeInput.classList.remove('error-shake'), 300);
+    state.combo = 1;
+    updateCombo();
+    return;
+  }
+
+  state.correctChars++;
+  target.targeted = true;
+  target.el.classList.add('targeted');
+  target.typed = val.length;
+
+  // Aim cannon at target
+  aimCannon(target);
+
+  // Update display
+  updateWordDisplay(target, val);
+
+  // Boss health
+  if (target.isBoss) {
+    const pct = 1 - (val.length / target.text.length);
+    bossFill.style.width = (pct * 100) + '%';
+  }
+
+  // Word complete
+  if (val === target.text) {
+    destroyWord(target);
+    typeInput.value = '';
+    clearTargets();
+  }
+}
+
+function w_matches(w, val) { return w.text.startsWith(val); }
+
+function clearTargets() {
+  wordEls.forEach(w => {
+    w.targeted = false;
+    w.el.classList.remove('targeted');
+  });
+}
+
+function updateWordDisplay(word, typed) {
+  const t = word.el.querySelector('.typed-chars');
+  const r = word.el.querySelector('.remaining-chars');
+  t.textContent = word.text.slice(0, typed.length);
+  r.textContent = word.text.slice(typed.length);
+}
+
+function aimCannon(target) {
+  const arenaRect = arena.getBoundingClientRect();
+  const cannonRect = cannonWrap.getBoundingClientRect();
+  const cx = cannonRect.left + cannonRect.width / 2 - arenaRect.left;
+  const cy = cannonRect.top - arenaRect.top;
+  const wx = target.x + target.el.offsetWidth / 2;
+  const wy = target.y;
+  const angle = Math.atan2(wy - cy, wx - cx) - Math.PI / 2;
+  barrelEl.style.transform = `rotate(${angle}rad)`;
+}
+
+// ══════════════════════════════════════════════
+//  DESTROY
+// ══════════════════════════════════════════════
+function destroyWord(word) {
+  // Laser
+  const arenaRect = arena.getBoundingClientRect();
+  const cannonRect = cannonWrap.getBoundingClientRect();
+  const cx = cannonRect.left + cannonRect.width / 2 - arenaRect.left;
+  const cy = cannonRect.top - arenaRect.top;
+  const wx = word.x + word.el.offsetWidth / 2;
+  const wy = word.y + word.el.offsetHeight / 2;
+  const colors = ['#00ff88','#00f5ff','#ff00aa','#ffee00'];
+  shootBeam(cx, cy, wx, wy, colors[word.tier - 1]);
+
+  // Explosion
+  explode(wx, wy, colors[word.tier - 1], word.text.length);
+
+  // Score
+  const pts = word.text.length * 10 * state.combo;
+  state.score += pts;
+  state.wordsDestroyed++;
+  state.combo = Math.min(state.combo + 1, 16);
+  state.maxCombo = Math.max(state.maxCombo, state.combo);
+
+  // WPM
+  if (firstCharTime) {
+    const mins = (Date.now() - firstCharTime) / 60000;
+    const wpm = Math.round((state.wordsDestroyed) / mins);
+    state.bestWpm = Math.max(state.bestWpm, wpm);
+    wpmEl.textContent = wpm;
+    wpmLive.textContent = `WPM: ${wpm}`;
+  }
+
+  // Combo flash
+  if (state.combo >= 3) {
+    const labels = {3:'TRIPLE!',4:'QUAD!',5:'PENTA!',7:'RAMPAGE!',10:'GODLIKE!',16:'UNSTOPPABLE!'};
+    const label = Object.entries(labels).reverse().find(([k]) => state.combo >= +k)?.[1];
+    if (label) showComboFlash(label);
+  }
+
+  // Score popup
+  showScorePopup(wx, wy, `+${pts}`, colors[word.tier - 1]);
+
+  // Remove el
+  if (word.el.parentNode) word.el.parentNode.removeChild(word.el);
+  wordEls = wordEls.filter(w => w !== word);
+
+  if (word.isBoss) {
+    bossBarWrap.style.display = 'none';
+    bossActive = false;
+    state.score += 500 * state.combo;
+    showComboFlash('BOSS SLAIN!');
+  }
+
+  updateHUD();
+  updateCombo();
+}
+
+function loseLife(word) {
+  if (word.el.parentNode) word.el.parentNode.removeChild(word.el);
+  wordEls = wordEls.filter(w => w !== word);
+  if (word.isBoss) { bossBarWrap.style.display='none'; bossActive=false; }
+
+  state.lives--;
+  state.combo = 1;
+  updateCombo();
+  updateHUD();
+
+  // Flash screen
+  arena.style.boxShadow = 'inset 0 0 80px rgba(255,34,68,0.5)';
+  setTimeout(() => arena.style.boxShadow = '', 400);
+
+  // Update pip
+  const pip = document.getElementById(`pip-${state.lives + 1}`);
+  if (pip) pip.classList.add('dead');
+
+  if (state.lives <= 0) gameOver();
+}
+
+// ══════════════════════════════════════════════
+//  PARTICLES
+// ══════════════════════════════════════════════
+function explode(x, y, color, count) {
+  const n = Math.min(count * 3, 40);
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = 2 + Math.random() * 5;
+    p.style.cssText = `
+      width:${size}px;height:${size}px;
+      background:${color};
+      box-shadow:0 0 ${size*2}px ${color};
+      left:${x}px;top:${y}px;
+      position:absolute;
+    `;
+    arena.appendChild(p);
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 1.5 + Math.random() * 5;
+    const vx = Math.cos(angle) * speed;
+    const vy = Math.sin(angle) * speed;
+    let life = 1;
+    let px = x, py = y;
+    const tick = () => {
+      life -= 0.04;
+      px += vx; py += vy + 0.3;
+      p.style.left = px + 'px';
+      p.style.top  = py + 'px';
+      p.style.opacity = life;
+      if (life > 0) requestAnimationFrame(tick);
+      else if (p.parentNode) p.parentNode.removeChild(p);
+    };
+    requestAnimationFrame(tick);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  UI HELPERS
+// ══════════════════════════════════════════════
+function updateHUD() {
+  scoreEl.textContent = state.score.toLocaleString();
+  waveEl.textContent  = state.wave;
+}
+
+function updateCombo() {
+  comboEl.textContent = `x${state.combo}`;
+  comboEl.style.color = state.combo >= 5 ? 'var(--neon-pink)' :
+                        state.combo >= 3 ? 'var(--neon-yellow)' : 'var(--neon-yellow)';
+}
+
+function showComboFlash(text) {
+  comboFlash.textContent = text;
+  comboFlash.style.opacity = 1;
+  setTimeout(() => comboFlash.style.opacity = 0, 900);
+}
+
+function showScorePopup(x, y, text, color) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    position:absolute;left:${x}px;top:${y}px;
+    font-family:'Orbitron',sans-serif;font-size:1rem;font-weight:700;
+    color:${color};text-shadow:0 0 10px ${color};
+    pointer-events:none;z-index:20;opacity:1;
+    transform:translateX(-50%);
+    white-space:nowrap;
+  `;
+  el.textContent = text;
+  arena.appendChild(el);
+  let fy = y, life = 1;
+  const tick = () => {
+    life -= 0.025; fy -= 1.5;
+    el.style.top = fy + 'px';
+    el.style.opacity = life;
+    if (life > 0) requestAnimationFrame(tick);
+    else if (el.parentNode) el.parentNode.removeChild(el);
+  };
+  requestAnimationFrame(tick);
+}
+
+function announceWave(n) {
+  waveAnnounce.textContent = `── WAVE ${n} ──`;
+  waveAnnounce.classList.remove('show');
+  void waveAnnounce.offsetWidth;
+  waveAnnounce.classList.add('show');
+}
+
+// ══════════════════════════════════════════════
+//  WAVE PROGRESSION
+// ══════════════════════════════════════════════
+function nextWave() {
+  clearTimeout(spawnTimer);
+  state.wave++;
+  state.waveWordsLeft = getWaveWordCount(state.wave);
+  updateHUD();
+  announceWave(state.wave);
+
+  // Bonus score for wave clear
+  const bonus = state.wave * 100 * state.combo;
+  state.score += bonus;
+  showComboFlash(`WAVE CLEAR +${bonus}`);
+
+  // Spawn boss every 5 waves
+  if (state.wave % 5 === 0) {
+    setTimeout(() => {
+      const boss = WORDS.boss[Math.floor(Math.random() * WORDS.boss.length)].toUpperCase();
+      spawnWord(boss);
+      state.waveWordsLeft--;
+      scheduleSpawn();
+    }, 1500);
+  } else {
+    setTimeout(scheduleSpawn, 1200);
+  }
+}
+
+// ══════════════════════════════════════════════
+//  GAME OVER
+// ══════════════════════════════════════════════
+function gameOver() {
+  clearAll();
+  typeInput.disabled = true;
+  cancelAnimationFrame(animFrame);
+
+  const acc = state.totalChars > 0
+    ? Math.round((state.correctChars / state.totalChars) * 100)
+    : 0;
+
+  document.getElementById('final-score').textContent = state.score.toLocaleString();
+  document.getElementById('final-wpm').textContent   = state.bestWpm;
+  document.getElementById('final-acc').textContent   = acc + '%';
+  document.getElementById('final-wave').textContent  = state.wave;
+
+  gameoverScreen.classList.remove('hidden');
+}
+</script>
+</body>
+</html>
